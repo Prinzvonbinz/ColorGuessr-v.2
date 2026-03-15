@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Color Guess Advanced</title>
+<style>
+body{
+  font-family: Arial;
+  background: #111;
+  color: white;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100vh;
+  margin: 0;
+  overflow: hidden;
+  touch-action: none; /* verhindert wischen/zoomen */
+}
+
+#tabs{
+  display: flex;
+  margin-bottom: 10px;
+}
+
+.tab{
+  padding: 8px 16px;
+  margin: 0 5px;
+  border-radius: 8px;
+  cursor: pointer;
+  background: #222;
+  user-select: none;
+}
+
+.tab.active{
+  background: #555;
+}
+
+#top{
+  margin-bottom: 10px;
+  text-align: center;
+}
+
+#stars{
+  font-size: 18px;
+}
+
+#game{
+  display: grid;
+  grid-template-columns: repeat(4,1fr);
+  grid-template-rows: repeat(4,1fr);
+  gap: 8px;
+  width: 90vmin;
+  height: 90vmin;
+  max-width: 420px;
+  max-height: 420px;
+}
+
+.tile{
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+#panel{
+  position: fixed;
+  top:0;
+  left:0;
+  width:100%;
+  height:100%;
+  background: rgba(0,0,0,0.95);
+  display: none;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+}
+
+button{
+  padding:10px 20px;
+  margin:10px;
+  font-size:18px;
+  border:none;
+  border-radius:8px;
+  cursor:pointer;
+}
+
+#sort-area{
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap:8px;
+  margin-top:10px;
+}
+
+.sort-tile{
+  width:60px;
+  height:60px;
+  border-radius:8px;
+  cursor:pointer;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-weight:bold;
+  color:black;
+  user-select:none;
+}
+</style>
+</head>
+
+<body>
+
+<div id="tabs">
+  <div class="tab active" onclick="switchTab('main')">Richtige Farbe</div>
+  <div class="tab" onclick="switchTab('sort')">Falsche Farben</div>
+</div>
+
+<div id="top">
+  <div>Level: <span id="level">1</span></div>
+  <div id="stars">☆☆☆☆☆☆☆☆☆☆</div>
+</div>
+
+<div id="game"></div>
+<div id="sort-game" style="display:none;"></div>
+
+<div id="panel">
+  <h1>Game Over</h1>
+  <p>Punkte: <span id="score"></span></p>
+  <p>Highscore: <span id="high"></span></p>
+  <button onclick="restart()">Neustarten</button>
+</div>
+
+<script>
+let tab='main';
+let level=1;
+let score=0;
+let high=localStorage.getItem("colorHigh")||0;
+let target;
+const game=document.getElementById("game");
+const sortGame=document.getElementById("sort-game");
+
+function randomColor(min=30,max=230){
+  let r=Math.floor(Math.random()*(max-min))+min;
+  let g=Math.floor(Math.random()*(max-min))+min;
+  let b=Math.floor(Math.random()*(max-min))+min;
+  return [r,g,b];
+}
+
+function colorDiff(level){
+  return Math.max(4, 30 - Math.floor(level/2));
+}
+
+function startMainLevel(){
+  document.getElementById("level").textContent=level;
+  game.innerHTML="";
+  let base=randomColor();
+  let diff=colorDiff(level);
+  target=Math.floor(Math.random()*16);
+
+  for(let i=0;i<16;i++){
+    let tile=document.createElement("div");
+    tile.className="tile";
+    let color=[...base];
+
+    if(i===target){
+      color[0]+=diff;
+      color[1]+=diff;
+      color[2]+=diff;
+    }
+
+    tile.style.background=`rgb(${color[0]},${color[1]},${color[2]})`;
+
+    tile.onclick=()=>{
+      if(i===target){
+        score++;
+        level++;
+        updateStars();
+        startMainLevel();
+      }else{
+        startSortGame([tile.style.background]);
+      }
+    }
+
+    game.appendChild(tile);
+  }
+}
+
+function startSortGame(falses){
+  tab='sort';
+  switchTab('sort');
+  sortGame.innerHTML="";
+  let colors=falses;
+
+  // Zufällige Farben hinzufügen, insgesamt 4-6
+  while(colors.length<6){
+    colors.push(`rgb(${randomColor().join(",")})`);
+  }
+
+  // Shuffle
+  colors.sort(()=>Math.random()-0.5);
+
+  // Helligkeit sortieren Funktion
+  function brightness(rgb){
+    let [r,g,b]=rgb.match(/\d+/g).map(Number);
+    return 0.299*r + 0.587*g + 0.114*b;
+  }
+
+  colors.forEach(c=>{
+    let tile=document.createElement("div");
+    tile.className="sort-tile";
+    tile.style.background=c;
+    tile.dataset.brightness=brightness(c);
+    sortGame.appendChild(tile);
+  });
+
+  // Drag & Drop zum Sortieren
+  let dragged=null;
+  const tiles=document.querySelectorAll(".sort-tile");
+  tiles.forEach(tile=>{
+    tile.draggable=true;
+    tile.addEventListener('dragstart',(e)=>{ dragged=tile; });
+    tile.addEventListener('dragover',(e)=>e.preventDefault());
+    tile.addEventListener('drop',(e)=>{
+      e.preventDefault();
+      if(dragged && dragged!==tile){
+        let parent=tile.parentNode;
+        parent.insertBefore(dragged, tile);
+        checkSort();
+      }
+    });
+  });
+
+  function checkSort(){
+    const arranged=[...sortGame.children];
+    for(let i=0;i<arranged.length-1;i++){
+      if(Number(arranged[i].dataset.brightness)>Number(arranged[i+1].dataset.brightness)){
+        return; // Fehler noch nicht
+      }
+    }
+    // Alle richtig
+    score+=5; // Bonus Punkte
+    level++;
+    updateStars();
+    startMainLevel();
+  }
+}
+
+function updateStars(){
+  let totalStars=Math.min(level,50);
+  let text="";
+  for(let i=0;i<50;i++){
+    text+= i<totalStars ? "★" : "☆";
+  }
+  document.getElementById("stars").textContent=text;
+}
+
+function gameOver(){
+  if(score>high){
+    high=score;
+    localStorage.setItem("colorHigh",high);
+  }
+  document.getElementById("score").textContent=score;
+  document.getElementById("high").textContent=high;
+  document.getElementById("panel").style.display="flex";
+}
+
+function restart(){
+  level=1;
+  score=0;
+  document.getElementById("panel").style.display="none";
+  tab='main';
+  switchTab('main');
+  updateStars();
+  startMainLevel();
+}
+
+function switchTab(t){
+  tab=t;
+  document.querySelectorAll('.tab').forEach(el=>el.classList.remove('active'));
+  document.querySelector(`.tab[onclick="switchTab('${t}')"]`).classList.add('active');
+  if(t==='main'){
+    game.style.display="grid";
+    sortGame.style.display="none";
+  }else{
+    game.style.display="none";
+    sortGame.style.display="flex";
+    sortGame.style.flexWrap="wrap";
+    sortGame.style.justifyContent="center";
+  }
+}
+
+updateStars();
+startMainLevel();
+</script>
+
+</body>
+</html>
