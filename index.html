@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Color Guess Advanced</title>
+<title>Color Guess</title>
 <style>
 body{
   font-family: Arial;
@@ -16,30 +16,11 @@ body{
   height: 100vh;
   margin: 0;
   overflow: hidden;
-  touch-action: none; /* verhindert wischen/zoomen */
-}
-
-#tabs{
-  display: flex;
-  margin: 10px 0;
-}
-
-.tab{
-  padding: 8px 16px;
-  margin: 0 5px;
-  border-radius: 8px;
-  cursor: pointer;
-  background: #222;
-  user-select: none;
-}
-
-.tab.active{
-  background: #555;
 }
 
 #top{
   text-align: center;
-  margin-bottom: 5px;
+  margin: 10px 0;
 }
 
 #stars-container{
@@ -55,7 +36,7 @@ body{
   display: inline-block;
 }
 
-#game, #sort-game{
+#game{
   display: grid;
   grid-template-columns: repeat(4,1fr);
   grid-template-rows: repeat(4,1fr);
@@ -93,46 +74,19 @@ button{
   border-radius:8px;
   cursor:pointer;
 }
-
-#sort-game{
-  display: none;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-content: flex-start;
-}
-
-.sort-tile{
-  width:60px;
-  height:60px;
-  border-radius:8px;
-  cursor: grab;
-  display:flex;
-  align-items:center;
-  justify-content:center;
-  font-weight:bold;
-  color:black;
-  user-select:none;
-}
 </style>
 </head>
-
 <body>
-
-<div id="tabs">
-  <div class="tab active" onclick="switchTab('main')">Richtige Farbe</div>
-  <div class="tab" onclick="switchTab('sort')">Falsche Farben</div>
-</div>
 
 <div id="top">
   <div>Level: <span id="level">1</span></div>
 </div>
 
 <div id="stars-container">
-  <div id="stars">☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆</div>
+  <div id="stars">★☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆</div>
 </div>
 
 <div id="game"></div>
-<div id="sort-game"></div>
 
 <div id="panel">
   <h1>Game Over</h1>
@@ -142,14 +96,13 @@ button{
 </div>
 
 <script>
-let tab='main';
 let level=1;
 let score=0;
 let high=localStorage.getItem("colorHigh")||0;
 let target;
 const game=document.getElementById("game");
-const sortGame=document.getElementById("sort-game");
 
+// Funktion für zufällige Farbe
 function randomColor(min=30,max=230){
   let r=Math.floor(Math.random()*(max-min))+min;
   let g=Math.floor(Math.random()*(max-min))+min;
@@ -157,13 +110,16 @@ function randomColor(min=30,max=230){
   return [r,g,b];
 }
 
+// Farbunterschied abhängig vom Level (schwieriger nach 50 Leveln)
 function colorDiff(level){
-  return Math.max(2, 30 - Math.floor(level/2)); // Schwierigkeit steigt
+  // Linear abnehmend, ab Level 1 bis 100: von 30 auf 5
+  return Math.max(5, 30 - Math.floor(level*0.25));
 }
 
-function startMainLevel(){
+function startLevel(){
   document.getElementById("level").textContent=level;
   game.innerHTML="";
+
   let base=randomColor();
   let diff=colorDiff(level);
   target=Math.floor(Math.random()*16);
@@ -186,9 +142,9 @@ function startMainLevel(){
         score++;
         level++;
         updateStars();
-        startMainLevel();
+        startLevel();
       }else{
-        startSortGame([tile.style.background]);
+        gameOver();
       }
     }
 
@@ -196,70 +152,12 @@ function startMainLevel(){
   }
 }
 
-function startSortGame(falses){
-  tab='sort';
-  switchTab('sort');
-  sortGame.innerHTML="";
-  let colors=falses;
-
-  // Zusätzliche Farben
-  while(colors.length<6){
-    colors.push(`rgb(${randomColor().join(",")})`);
-  }
-
-  // Shuffle
-  colors.sort(()=>Math.random()-0.5);
-
-  // Helligkeit Funktion
-  function brightness(rgb){
-    let [r,g,b]=rgb.match(/\d+/g).map(Number);
-    return 0.299*r + 0.587*g + 0.114*b;
-  }
-
-  colors.forEach(c=>{
-    let tile=document.createElement("div");
-    tile.className="sort-tile";
-    tile.style.background=c;
-    tile.dataset.brightness=brightness(c);
-    sortGame.appendChild(tile);
-  });
-
-  let dragged=null;
-  const tiles=document.querySelectorAll(".sort-tile");
-  tiles.forEach(tile=>{
-    tile.draggable=true;
-    tile.addEventListener('dragstart',(e)=>{ dragged=tile; });
-    tile.addEventListener('dragover',(e)=>e.preventDefault());
-    tile.addEventListener('drop',(e)=>{
-      e.preventDefault();
-      if(dragged && dragged!==tile){
-        let parent=tile.parentNode;
-        parent.insertBefore(dragged, tile);
-        checkSort();
-      }
-    });
-  });
-
-  function checkSort(){
-    const arranged=[...sortGame.children];
-    for(let i=0;i<arranged.length-1;i++){
-      if(Number(arranged[i].dataset.brightness)>Number(arranged[i+1].dataset.brightness)){
-        return; // Noch nicht korrekt
-      }
-    }
-    // Alles korrekt
-    score+=5; // Bonuspunkte
-    level++;
-    updateStars();
-    startMainLevel();
-  }
-}
-
+// Update Sterne: 1 Stern = 2 Level, max 50 Sterne
 function updateStars(){
-  let totalStars=Math.min(level,50);
+  let stars=Math.min(Math.ceil(level/2),50);
   let text="";
   for(let i=0;i<50;i++){
-    text+= i<totalStars ? "★" : "☆";
+    text+= i<stars ? "★" : "☆";
   }
   document.getElementById("stars").textContent=text;
 }
@@ -278,27 +176,14 @@ function restart(){
   level=1;
   score=0;
   document.getElementById("panel").style.display="none";
-  tab='main';
-  switchTab('main');
   updateStars();
-  startMainLevel();
+  startLevel();
 }
 
-function switchTab(t){
-  tab=t;
-  document.querySelectorAll('.tab').forEach(el=>el.classList.remove('active'));
-  document.querySelector(`.tab[onclick="switchTab('${t}')"]`).classList.add('active');
-  if(t==='main'){
-    game.style.display="grid";
-    sortGame.style.display="none";
-  }else{
-    game.style.display="none";
-    sortGame.style.display="flex";
-  }
-}
-
+// Start
 updateStars();
-startMainLevel();
+startLevel();
+
 </script>
 
 </body>
